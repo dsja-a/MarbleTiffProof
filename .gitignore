@@ -1,0 +1,73 @@
+# .NET build
+bin/
+obj/
+[Bb]uild/
+[Dd]ebug/
+[Rr]elease/
+x64/
+x86/
+
+# Visual Studio
+.vs/
+*.user
+*.suo
+*.userosscache
+*.sln.docstates
+
+# JetBrains Rider
+.idea/
+*.sln.iml
+
+# VS Code
+.vscode/
+
+# Test results
+TestResults/
+coverage/
+coverage.*
+*.trx
+
+# NuGet
+*.nupkg
+*.snupkg
+packages/
+
+# Logs
+logs/
+*.log
+
+# Generated artifacts
+artifacts/
+outputs/
+exports/
+cache/
+temp/
+tmp/
+
+# Large image data
+test-data/
+*.tif
+*.tiff
+*.btf
+*.bigtiff
+*.psb
+*.raw
+
+# Partial output files
+*.part
+*.tmp
+
+# Operating system
+Thumbs.db
+Desktop.ini
+.DS_Store
+
+# Local configuration
+appsettings.Local.json
+*.local.json
+.env
+.env.*
+
+# Performance reports
+benchmark-results/
+performance-results/
