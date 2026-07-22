@@ -1,4 +1,6 @@
-﻿using MarbleTiffProof.Core;
+﻿using MarbleTiffProof.Cli;
 
-Console.WriteLine($"{ProjectIdentity.Name} CLI scaffold ready.");
-return 0;
+return CliApplication.Run(
+    args,
+    Console.Out,
+    Console.Error);

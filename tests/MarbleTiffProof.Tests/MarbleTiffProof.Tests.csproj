@@ -21,6 +21,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\MarbleTiffProof.Core\MarbleTiffProof.Core.csproj" />
+    <ProjectReference Include="..\..\src\MarbleTiffProof.Cli\MarbleTiffProof.Cli.csproj" />
   </ItemGroup>
 
 </Project>
