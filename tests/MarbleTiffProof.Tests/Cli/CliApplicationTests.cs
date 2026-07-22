@@ -44,7 +44,6 @@ public sealed class CliApplicationTests
     }
 
     [Theory]
-    [InlineData("generate-test-image")]
     [InlineData("inspect")]
     [InlineData("crop")]
     [InlineData("thumbnail")]
@@ -77,6 +76,16 @@ public sealed class CliApplicationTests
         Assert.Contains("Description:", result.Output);
         Assert.Contains("Registered but not implemented", result.Output);
         Assert.Equal(string.Empty, result.Error);
+    }
+
+    [Fact]
+    public void Run_WithGenerateTestImageCommand_ShouldNotBeNotImplemented()
+    {
+        var result = Run(["generate-test-image", "--help"]);
+
+        Assert.Equal(ExitCodes.Success, result.ExitCode);
+        Assert.Contains("Command: generate-test-image", result.Output);
+        Assert.Contains("Status: Implemented.", result.Output);
     }
 
     [Fact]

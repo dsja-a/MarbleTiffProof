@@ -76,6 +76,17 @@ public static class CliApplication
                 error);
         }
 
+        if (string.Equals(
+                command.Name,
+                "generate-test-image",
+                StringComparison.Ordinal))
+        {
+            return GenerateTestImageCommand.Run(
+                args.Skip(1).ToArray(),
+                output,
+                error);
+        }
+
         error.WriteLine(
             $"Command '{command.Name}' is registered but not implemented.");
 
@@ -147,6 +158,40 @@ public static class CliApplication
                 "  --report <path.json>  Write a JSON environment report.");
             output.WriteLine(
                 "  --overwrite           Replace an existing report file.");
+
+            return;
+        }
+
+        if (string.Equals(
+                command.Name,
+                "generate-test-image",
+                StringComparison.Ordinal))
+        {
+            output.WriteLine("Status: Implemented.");
+            output.WriteLine("Usage:");
+            output.WriteLine(
+                $"  {ProjectIdentity.Name}.Cli generate-test-image");
+            output.WriteLine(
+                $"    --width <pixels>");
+            output.WriteLine(
+                $"    --height <pixels>");
+            output.WriteLine(
+                $"    --output <path.tif>");
+            output.WriteLine(
+                $"    [--tile-size <size>]");
+            output.WriteLine(
+                $"    [--overwrite]");
+            output.WriteLine("Options:");
+            output.WriteLine(
+                "  --width <pixels>       Image width in pixels (required).");
+            output.WriteLine(
+                "  --height <pixels>      Image height in pixels (required).");
+            output.WriteLine(
+                "  --output <path.tif>    Output TIFF file path (required).");
+            output.WriteLine(
+                "  --tile-size <size>     Tile size (128/256/512/1024/2048/4096, default 512).");
+            output.WriteLine(
+                "  --overwrite            Replace an existing output file.");
 
             return;
         }
