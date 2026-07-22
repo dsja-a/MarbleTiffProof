@@ -1,5 +1,7 @@
+using System.IO;
 using MarbleTiffProof.Core.Common;
 using MarbleTiffProof.Core.Imaging;
+using NetVips;
 
 namespace MarbleTiffProof.Cli.Commands;
 
@@ -33,7 +35,9 @@ public static class GenerateTestImageCommand
         {
             request.Validate();
         }
-        catch (ArgumentException exception)
+        catch (Exception exception) when (
+            exception is ArgumentException
+            or ArgumentOutOfRangeException)
         {
             error.WriteLine(exception.Message);
             return ExitCodes.InvalidArguments;
@@ -43,32 +47,52 @@ public static class GenerateTestImageCommand
         {
             var result = CoordinateTestImageGenerator.Generate(request);
 
-            output.WriteLine(
-                $"Generated: {result.OutputPath}");
-            output.WriteLine(
-                $"Dimensions: {result.Width}x{result.Height}");
-            output.WriteLine(
-                $"Tile size: {result.TileSize}");
-            output.WriteLine(
-                $"File size: {result.FileSizeBytes} bytes");
-            output.WriteLine(
-                $"Validation: {(result.ValidationPassed ? "Passed" : "Failed")}");
+            output.WriteLine("Coordinate test image generated.");
+            output.WriteLine($"Output: {result.OutputPath}");
+            output.WriteLine($"Width: {result.Width}");
+            output.WriteLine($"Height: {result.Height}");
+            output.WriteLine($"Bands: {result.Bands}");
+            output.WriteLine($"Band format: {result.BandFormat}");
+            output.WriteLine($"Interpretation: {result.Interpretation}");
+            output.WriteLine($"Tile size: {result.TileSize}");
+            output.WriteLine($"File size bytes: {result.FileSizeBytes}");
+            output.WriteLine($"Regular TIFF header: {result.IsRegularTiffHeader}");
+            output.WriteLine("Compression: Deflate");
+            output.WriteLine("Predictor: Horizontal");
+            output.WriteLine("Tiled storage: True");
+            output.WriteLine("BigTIFF: False");
 
-            return result.ValidationPassed
-                ? ExitCodes.Success
-                : ExitCodes.OutputValidationFailed;
-        }
-        catch (InvalidOperationException exception)
-        {
-            error.WriteLine(exception.Message);
-            return ExitCodes.OutputWriteFailed;
+            return ExitCodes.Success;
         }
         catch (Exception exception) when (
-            exception is IOException or UnauthorizedAccessException)
+            exception is ArgumentException
+            or ArgumentOutOfRangeException
+            or OverflowException
+            or NotSupportedException
+            or PathTooLongException)
         {
-            error.WriteLine(
-                $"Unable to write test image: {exception.Message}");
-
+            error.WriteLine(exception.Message);
+            return ExitCodes.InvalidArguments;
+        }
+        catch (InvalidDataException exception)
+        {
+            error.WriteLine(exception.Message);
+            return ExitCodes.OutputValidationFailed;
+        }
+        catch (Exception exception) when (
+            exception is DllNotFoundException
+            or BadImageFormatException
+            or TypeInitializationException)
+        {
+            error.WriteLine(exception.Message);
+            return ExitCodes.NativeRuntimeLoadFailed;
+        }
+        catch (Exception exception) when (
+            exception is IOException
+            or UnauthorizedAccessException
+            or VipsException)
+        {
+            error.WriteLine(exception.Message);
             return ExitCodes.OutputWriteFailed;
         }
         catch (Exception exception)

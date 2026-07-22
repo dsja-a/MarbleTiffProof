@@ -1,5 +1,3 @@
-using System.Globalization;
-using MarbleTiffProof.Core.Common;
 using MarbleTiffProof.Core.Imaging;
 using NetVips;
 
@@ -18,11 +16,12 @@ public sealed class CoordinateTestImageGeneratorTests
 
         var outputPath = Path.Combine(directory.Path, "test.tif");
 
-        var result = GenerateImage(outputPath);
+        var result = CoordinateTestImageGenerator.Generate(
+            CreateRequest(outputPath));
 
-        Assert.Equal(ExitCodes.Success, GetExitCode(result));
         Assert.True(File.Exists(outputPath));
         Assert.False(File.Exists(outputPath + ".part"));
+        Assert.Equal(outputPath, result.OutputPath);
     }
 
     [Fact]
@@ -32,39 +31,28 @@ public sealed class CoordinateTestImageGeneratorTests
 
         var outputPath = Path.Combine(directory.Path, "test.tif");
 
-        var result = GenerateImage(outputPath);
+        var result = CoordinateTestImageGenerator.Generate(
+            CreateRequest(outputPath));
 
         Assert.Equal(DefaultWidth, result.Width);
         Assert.Equal(DefaultHeight, result.Height);
     }
 
     [Fact]
-    public void Generate_ValidRequest_ShouldUseUcharFormat()
+    public void Generate_ShouldReturnRegularTiffMetadata()
     {
         using var directory = new TemporaryDirectory();
 
         var outputPath = Path.Combine(directory.Path, "test.tif");
 
-        var result = GenerateImage(outputPath);
+        var result = CoordinateTestImageGenerator.Generate(
+            CreateRequest(outputPath));
 
-        using var saved = Image.NewFromFile(outputPath, memory: true);
-
-        Assert.Equal(Enums.BandFormat.Uchar, saved.Format);
-        Assert.Equal(3, saved.Bands);
-    }
-
-    [Fact]
-    public void Generate_ValidRequest_ShouldUseSrgbInterpretation()
-    {
-        using var directory = new TemporaryDirectory();
-
-        var outputPath = Path.Combine(directory.Path, "test.tif");
-
-        var result = GenerateImage(outputPath);
-
-        using var saved = Image.NewFromFile(outputPath, memory: true);
-
-        Assert.Equal(Enums.Interpretation.Srgb, saved.Interpretation);
+        Assert.Equal(3, result.Bands);
+        Assert.Equal(Enums.BandFormat.Uchar, result.BandFormat);
+        Assert.Equal(Enums.Interpretation.Srgb, result.Interpretation);
+        Assert.True(result.IsRegularTiffHeader);
+        Assert.True(result.FileSizeBytes > 0);
     }
 
     [Fact]
@@ -74,13 +62,14 @@ public sealed class CoordinateTestImageGeneratorTests
 
         var outputPath = Path.Combine(directory.Path, "test.tif");
 
-        var result = GenerateImage(outputPath);
+        var result = CoordinateTestImageGenerator.Generate(
+            CreateRequest(outputPath));
 
         using var saved = Image.NewFromFile(outputPath, memory: true);
 
-        AssertPixel(saved, 100, 100, 100, 100, 200);
-        AssertPixel(saved, 123, 45, 123, 45, 168);
-        AssertPixel(saved, 500, 300, 500 % 256, 300 % 256, (500 + 300) % 256);
+        AssertPixel(saved, 200, 300, 200, 300 % 256, (200 + 300) % 256);
+        AssertPixel(saved, 333, 155, 333 % 256, 155, (333 + 155) % 256);
+        AssertPixel(saved, 500, 700, 500 % 256, 700 % 256, (500 + 700) % 256);
     }
 
     [Fact]
@@ -90,13 +79,14 @@ public sealed class CoordinateTestImageGeneratorTests
 
         var outputPath = Path.Combine(directory.Path, "test.tif");
 
-        var result = GenerateImage(outputPath);
+        var result = CoordinateTestImageGenerator.Generate(
+            CreateRequest(outputPath));
 
         using var saved = Image.NewFromFile(outputPath, memory: true);
 
-        AssertPixel(saved, 256, 100, 64, 64, 64);
-        AssertPixel(saved, 100, 256, 64, 64, 64);
-        AssertPixel(saved, 512, 512, 64, 64, 64);
+        AssertPixel(saved, 256, 333, 64, 64, 64);
+        AssertPixel(saved, 257, 333, 64, 64, 64);
+        AssertPixel(saved, 258, 333, 2, 77, 79);
     }
 
     [Fact]
@@ -106,13 +96,14 @@ public sealed class CoordinateTestImageGeneratorTests
 
         var outputPath = Path.Combine(directory.Path, "test.tif");
 
-        var result = GenerateImage(outputPath);
+        var result = CoordinateTestImageGenerator.Generate(
+            CreateRequest(outputPath));
 
         using var saved = Image.NewFromFile(outputPath, memory: true);
 
-        AssertPixel(saved, 1024, 0, 255, 255, 255);
-        AssertPixel(saved, 0, 1024, 255, 255, 255);
-        AssertPixel(saved, 2048, 1024, 255, 255, 255);
+        AssertPixel(saved, 1024, 333, 255, 255, 255);
+        AssertPixel(saved, 1029, 333, 255, 255, 255);
+        AssertPixel(saved, 1030, 333, 6, 77, 83);
     }
 
     [Fact]
@@ -122,21 +113,15 @@ public sealed class CoordinateTestImageGeneratorTests
 
         var outputPath = Path.Combine(directory.Path, "test.tif");
 
-        var result = GenerateImage(outputPath);
+        var result = CoordinateTestImageGenerator.Generate(
+            CreateRequest(outputPath));
 
         using var saved = Image.NewFromFile(outputPath, memory: true);
 
-        AssertPixel(saved, 10, 10, 255, 0, 0);
-        AssertPixel(saved, 14, 14, 255, 0, 0);
-
-        AssertPixel(saved, DefaultWidth - 15, 10, 0, 255, 0);
-        AssertPixel(saved, DefaultWidth - 11, 14, 0, 255, 0);
-
-        AssertPixel(saved, 10, DefaultHeight - 15, 0, 0, 255);
-        AssertPixel(saved, 14, DefaultHeight - 11, 0, 0, 255);
-
-        AssertPixel(saved, DefaultWidth - 15, DefaultHeight - 15, 255, 255, 0);
-        AssertPixel(saved, DefaultWidth - 11, DefaultHeight - 11, 255, 255, 0);
+        AssertPixel(saved, 100, 100, 255, 0, 0);
+        AssertPixel(saved, DefaultWidth - 100, 100, 0, 255, 0);
+        AssertPixel(saved, 100, DefaultHeight - 100, 0, 0, 255);
+        AssertPixel(saved, DefaultWidth - 100, DefaultHeight - 100, 255, 255, 0);
     }
 
     [Fact]
@@ -146,15 +131,14 @@ public sealed class CoordinateTestImageGeneratorTests
 
         var outputPath = Path.Combine(directory.Path, "test.tif");
 
-        var result = GenerateImage(outputPath);
+        var result = CoordinateTestImageGenerator.Generate(
+            CreateRequest(outputPath));
 
         using var saved = Image.NewFromFile(outputPath, memory: true);
 
-        AssertPixel(saved, 0, 0, 0, 0, 0);
-        AssertPixel(saved, 8, 8, 0, 0, 0);
-
-        AssertPixel(saved, 3, 3, 255, 255, 255);
-        AssertPixel(saved, 5, 5, 255, 255, 255);
+        AssertPixel(saved, 16, 16, 255, 255, 255);
+        AssertPixel(saved, 48, 48, 0, 0, 0);
+        AssertPixel(saved, 100, 100, 255, 0, 0);
     }
 
     [Fact]
@@ -168,14 +152,32 @@ public sealed class CoordinateTestImageGeneratorTests
 
         var request = CreateRequest(outputPath) with { Overwrite = false };
 
-        var exception = Assert.Throws<InvalidOperationException>(
+        var exception = Assert.Throws<IOException>(
             () => CoordinateTestImageGenerator.Generate(request));
 
         Assert.Contains("already exists", exception.Message);
-
         Assert.False(File.Exists(outputPath + ".part"));
         Assert.True(File.Exists(outputPath));
         Assert.Equal("existing-content", File.ReadAllText(outputPath));
+    }
+
+    [Fact]
+    public void Generate_WhenPartExistsWithoutOverwrite_ShouldFail()
+    {
+        using var directory = new TemporaryDirectory();
+
+        var outputPath = Path.Combine(directory.Path, "test.tif");
+
+        File.WriteAllText(outputPath + ".part", "existing-part");
+
+        var request = CreateRequest(outputPath) with { Overwrite = false };
+
+        var exception = Assert.Throws<IOException>(
+            () => CoordinateTestImageGenerator.Generate(request));
+
+        Assert.Contains("already exists", exception.Message);
+        Assert.False(File.Exists(outputPath));
+        Assert.Equal("existing-part", File.ReadAllText(outputPath + ".part"));
     }
 
     [Fact]
@@ -193,18 +195,118 @@ public sealed class CoordinateTestImageGeneratorTests
 
         Assert.True(File.Exists(outputPath));
         Assert.False(File.Exists(outputPath + ".part"));
-
-        using var saved = Image.NewFromFile(outputPath, memory: true);
-
-        Assert.Equal(DefaultWidth, saved.Width);
-        Assert.Equal(DefaultHeight, saved.Height);
+        Assert.Equal(DefaultWidth, result.Width);
+        Assert.Equal(DefaultHeight, result.Height);
+        Assert.Equal(3, result.Bands);
+        Assert.Equal(Enums.BandFormat.Uchar, result.BandFormat);
+        Assert.Equal(Enums.Interpretation.Srgb, result.Interpretation);
+        Assert.True(result.IsRegularTiffHeader);
     }
 
-    private static CoordinateTestImageResult GenerateImage(string outputPath)
+    [Fact]
+    public void Validate_WhenWidthBelowMinimum_ShouldFail()
     {
-        var request = CreateRequest(outputPath);
+        var request = CreateRequest("out.tif") with { Width = 255 };
 
-        return CoordinateTestImageGenerator.Generate(request);
+        var exception = Assert.Throws<ArgumentOutOfRangeException>(
+            () => request.Validate());
+
+        Assert.Contains("Width", exception.Message);
+        Assert.Contains("256", exception.Message);
+    }
+
+    [Fact]
+    public void Validate_WhenWidthAboveMaximum_ShouldFail()
+    {
+        var request = CreateRequest("out.tif") with { Width = 100_001 };
+
+        var exception = Assert.Throws<ArgumentOutOfRangeException>(
+            () => request.Validate());
+
+        Assert.Contains("Width", exception.Message);
+        Assert.Contains("100000", exception.Message);
+    }
+
+    [Fact]
+    public void Validate_WhenHeightBelowMinimum_ShouldFail()
+    {
+        var request = CreateRequest("out.tif") with { Height = 255 };
+
+        var exception = Assert.Throws<ArgumentOutOfRangeException>(
+            () => request.Validate());
+
+        Assert.Contains("Height", exception.Message);
+        Assert.Contains("256", exception.Message);
+    }
+
+    [Fact]
+    public void Validate_WhenHeightAboveMaximum_ShouldFail()
+    {
+        var request = CreateRequest("out.tif") with { Height = 100_001 };
+
+        var exception = Assert.Throws<ArgumentOutOfRangeException>(
+            () => request.Validate());
+
+        Assert.Contains("Height", exception.Message);
+        Assert.Contains("100000", exception.Message);
+    }
+
+    [Fact]
+    public void Validate_WhenTotalPixelCountExceedsLimit_ShouldFail()
+    {
+        var request = CreateRequest("out.tif") with
+        {
+            Width = 50_000,
+            Height = 50_000
+        };
+
+        var exception = Assert.Throws<ArgumentOutOfRangeException>(
+            () => request.Validate());
+
+        Assert.Contains("1000000000", exception.Message);
+    }
+
+    [Fact]
+    public void Validate_WhenExtensionIsNotTiff_ShouldFail()
+    {
+        var request = CreateRequest("out.png");
+
+        var exception = Assert.Throws<ArgumentException>(
+            () => request.Validate());
+
+        Assert.Contains(".tif", exception.Message);
+    }
+
+    [Fact]
+    public void Validate_WhenTileSizeExceedsWidth_ShouldFail()
+    {
+        var request = CreateRequest("out.tif") with
+        {
+            Width = 256,
+            Height = 256,
+            TileSize = 512
+        };
+
+        var exception = Assert.Throws<ArgumentOutOfRangeException>(
+            () => request.Validate());
+
+        Assert.Contains("Tile size", exception.Message);
+    }
+
+    [Fact]
+    public void Validate_WhenTileSizeExceedsHeight_ShouldFail()
+    {
+        var request = CreateRequest("out.tif") with
+        {
+            Width = 1024,
+            Height = 256,
+            TileSize = 512
+        };
+
+        var exception = Assert.Throws<ArgumentOutOfRangeException>(
+            () => request.Validate());
+
+        Assert.Contains("Tile size", exception.Message);
     }
 
     private static CoordinateTestImageRequest CreateRequest(string outputPath)
@@ -217,11 +319,6 @@ public sealed class CoordinateTestImageGeneratorTests
             OutputPath = outputPath,
             Overwrite = false
         };
-    }
-
-    private static int GetExitCode(CoordinateTestImageResult result)
-    {
-        return result.ValidationPassed ? 0 : 11;
     }
 
     private static void AssertPixel(

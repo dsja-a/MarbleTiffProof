@@ -1,3 +1,4 @@
+using System.IO;
 using NetVips;
 
 namespace MarbleTiffProof.Core.Imaging;
@@ -5,14 +6,13 @@ namespace MarbleTiffProof.Core.Imaging;
 public static class CoordinateTestImageGenerator
 {
     private const int MinorGridInterval = 256;
+    private const int MinorGridThickness = 2;
+
     private const int MajorGridInterval = 1024;
+    private const int MajorGridThickness = 6;
+
     private const double MinorGray = 64;
     private const double MajorWhite = 255;
-    private const int MarkerSize = 5;
-    private const int MarkerMargin = 10;
-    private const int OriginMarkerSize = 9;
-    private const int OriginInnerSize = 3;
-    private const int OriginInnerOffset = 3;
 
     public static CoordinateTestImageResult Generate(CoordinateTestImageRequest request)
     {
@@ -20,21 +20,60 @@ public static class CoordinateTestImageGenerator
         request.Validate();
 
         var tempPath = request.OutputPath + ".part";
+        var partCreated = false;
 
         try
         {
             if (!request.Overwrite && File.Exists(request.OutputPath))
-                throw new InvalidOperationException(
+                throw new IOException(
                     $"Output file already exists: {request.OutputPath}");
 
-            using var image = BuildImage(request.Width, request.Height);
+            if (!request.Overwrite && File.Exists(tempPath))
+                throw new IOException(
+                    $"Temporary file already exists: {tempPath}");
+
+            using var image = BuildImage(
+                request.Width, request.Height);
 
             SaveImage(image, tempPath, request.TileSize);
+            partCreated = true;
 
-            var validationPassed = ValidateSavedFile(
-                tempPath, request.Width, request.Height);
+            var partInfo = new FileInfo(tempPath);
 
-            File.Move(tempPath, request.OutputPath, overwrite: true);
+            if (!partInfo.Exists || partInfo.Length == 0)
+                throw new InvalidDataException(
+                    "Temporary output file is empty or missing.");
+
+            if (!HasRegularTiffHeader(tempPath))
+                throw new InvalidDataException(
+                    "Output is not a regular TIFF file.");
+
+            using var saved = Image.NewFromFile(tempPath, memory: true);
+
+            if (saved.Width != request.Width)
+                throw new InvalidDataException(
+                    $"Width mismatch: expected {request.Width}, got {saved.Width}.");
+
+            if (saved.Height != request.Height)
+                throw new InvalidDataException(
+                    $"Height mismatch: expected {request.Height}, got {saved.Height}.");
+
+            if (saved.Bands != 3)
+                throw new InvalidDataException(
+                    $"Bands mismatch: expected 3, got {saved.Bands}.");
+
+            if (saved.Format != Enums.BandFormat.Uchar)
+                throw new InvalidDataException(
+                    $"Format mismatch: expected Uchar, got {saved.Format}.");
+
+            if (saved.Interpretation != Enums.Interpretation.Srgb)
+                throw new InvalidDataException(
+                    $"Interpretation mismatch: expected Srgb, got {saved.Interpretation}.");
+
+            ValidateAllPixels(saved, request.Width, request.Height);
+
+            File.Move(tempPath, request.OutputPath,
+                overwrite: request.Overwrite);
 
             var fileInfo = new FileInfo(request.OutputPath);
 
@@ -44,13 +83,16 @@ public static class CoordinateTestImageGenerator
                 Width = request.Width,
                 Height = request.Height,
                 TileSize = request.TileSize,
+                Bands = saved.Bands,
+                BandFormat = saved.Format,
+                Interpretation = saved.Interpretation,
                 FileSizeBytes = fileInfo.Length,
-                ValidationPassed = validationPassed
+                IsRegularTiffHeader = true
             };
         }
         catch
         {
-            if (File.Exists(tempPath))
+            if (partCreated && File.Exists(tempPath))
                 File.Delete(tempPath);
 
             throw;
@@ -72,122 +114,151 @@ public static class CoordinateTestImageGenerator
             .Bandjoin(b)
             .Cast(Enums.BandFormat.Uchar);
 
-        using var minorX = (xBand % MinorGridInterval).Equal(0);
-        using var minorY = (yBand % MinorGridInterval).Equal(0);
+        using var minorXMod = xBand % MinorGridInterval;
+        using var minorYMod = yBand % MinorGridInterval;
+        using var minorX = minorXMod < MinorGridThickness;
+        using var minorY = minorYMod < MinorGridThickness;
         using var minorMask = minorX | minorY;
 
         var withMinorGrid = minorMask.Ifthenelse(
             new double[] { MinorGray, MinorGray, MinorGray }, baseImage);
 
-        using var majorX = (xBand % MajorGridInterval).Equal(0);
-        using var majorY = (yBand % MajorGridInterval).Equal(0);
+        using var majorXMod = xBand % MajorGridInterval;
+        using var majorYMod = yBand % MajorGridInterval;
+        using var majorX = majorXMod < MajorGridThickness;
+        using var majorY = majorYMod < MajorGridThickness;
         using var majorMask = majorX | majorY;
 
         var withGrids = majorMask.Ifthenelse(
             new double[] { MajorWhite, MajorWhite, MajorWhite }, withMinorGrid);
 
-        var image = withGrids.Copy(interpretation: Enums.Interpretation.Srgb);
+        var withSrgb = withGrids.Copy(interpretation: Enums.Interpretation.Srgb);
 
-        image = image.Mutate(m =>
+        var markerSize = Math.Min(
+            128,
+            Math.Min(width / 4, height / 4));
+
+        var originOuterSize = Math.Min(64, markerSize);
+        var originInnerSize = Math.Min(32, originOuterSize);
+
+        var image = withSrgb.Mutate(m =>
         {
-            DrawCornerMarkers(m, width, height);
-            DrawOriginMarker(m);
+            m.DrawRect(
+                [255, 0, 0], 0, 0,
+                markerSize, markerSize, fill: true);
+
+            m.DrawRect(
+                [0, 255, 0], width - markerSize, 0,
+                markerSize, markerSize, fill: true);
+
+            m.DrawRect(
+                [0, 0, 255], 0, height - markerSize,
+                markerSize, markerSize, fill: true);
+
+            m.DrawRect(
+                [255, 255, 0], width - markerSize, height - markerSize,
+                markerSize, markerSize, fill: true);
+
+            m.DrawRect(
+                [0, 0, 0], 0, 0,
+                originOuterSize, originOuterSize, fill: true);
+
+            m.DrawRect(
+                [255, 255, 255], 0, 0,
+                originInnerSize, originInnerSize, fill: true);
         });
 
         return image;
-    }
-
-    private static void DrawCornerMarkers(MutableImage image, int width, int height)
-    {
-        image.DrawRect(
-            [255, 0, 0], MarkerMargin, MarkerMargin,
-            MarkerSize, MarkerSize, fill: true);
-
-        image.DrawRect(
-            [0, 255, 0], width - MarkerMargin - MarkerSize, MarkerMargin,
-            MarkerSize, MarkerSize, fill: true);
-
-        image.DrawRect(
-            [0, 0, 255], MarkerMargin, height - MarkerMargin - MarkerSize,
-            MarkerSize, MarkerSize, fill: true);
-
-        image.DrawRect(
-            [255, 255, 0], width - MarkerMargin - MarkerSize, height - MarkerMargin - MarkerSize,
-            MarkerSize, MarkerSize, fill: true);
-    }
-
-    private static void DrawOriginMarker(MutableImage image)
-    {
-        image.DrawRect(
-            [0, 0, 0], 0, 0,
-            OriginMarkerSize, OriginMarkerSize, fill: true);
-
-        image.DrawRect(
-            [255, 255, 255], OriginInnerOffset, OriginInnerOffset,
-            OriginInnerSize, OriginInnerSize, fill: true);
     }
 
     private static void SaveImage(Image image, string path, int tileSize)
     {
         image.Tiffsave(path,
             compression: Enums.ForeignTiffCompression.Deflate,
+            predictor: Enums.ForeignTiffPredictor.Horizontal,
             tile: true,
             tileWidth: tileSize,
             tileHeight: tileSize,
+            pyramid: false,
+            bigtiff: false,
             level: 6);
     }
 
-    private static bool ValidateSavedFile(
-        string path, int expectedWidth, int expectedHeight)
+    private static bool HasRegularTiffHeader(string path)
     {
-        try
-        {
-            using var saved = Image.NewFromFile(
-                path, memory: true);
+        Span<byte> header = stackalloc byte[4];
 
-            if (saved.Width != expectedWidth)
-                return false;
+        using var stream = File.OpenRead(path);
 
-            if (saved.Height != expectedHeight)
-                return false;
-
-            if (saved.Bands != 3)
-                return false;
-
-            if (saved.Format != Enums.BandFormat.Uchar)
-                return false;
-
-            if (!ValidatePixel(saved, 100, 100, 100, 100, 200))
-                return false;
-
-            if (!ValidatePixel(saved, 3, 3, 255, 255, 255))
-                return false;
-
-            if (!ValidatePixel(saved, 0, 0, 0, 0, 0))
-                return false;
-
-            if (!ValidatePixel(saved, 10, 10, 255, 0, 0))
-                return false;
-
-            return true;
-        }
-        catch
-        {
+        if (stream.Read(header) != 4)
             return false;
-        }
+
+        if (header[0] == 0x49 && header[1] == 0x49
+            && header[2] == 0x2A && header[3] == 0x00)
+            return true;
+
+        if (header[0] == 0x4D && header[1] == 0x4D
+            && header[2] == 0x00 && header[3] == 0x2A)
+            return true;
+
+        return false;
     }
 
-    private static bool ValidatePixel(
+    private static void ValidateAllPixels(
+        Image image, int width, int height)
+    {
+        ValidatePixel(image, 333, 155, 77, 155, 232);
+
+        if (width > 258 && height > 333)
+        {
+            ValidatePixel(image, 256, 333, 64, 64, 64);
+            ValidatePixel(image, 257, 333, 64, 64, 64);
+            ValidatePixel(image, 258, 333, 2, 77, 79);
+        }
+
+        if (width > 1030 && height > 333)
+        {
+            ValidatePixel(image, 1024, 333, 255, 255, 255);
+            ValidatePixel(image, 1029, 333, 255, 255, 255);
+            ValidatePixel(image, 1030, 333, 6, 77, 83);
+        }
+
+        var markerSize = Math.Min(
+            128,
+            Math.Min(width / 4, height / 4));
+
+        if (markerSize > 100)
+        {
+            ValidatePixel(image, 100, 100, 255, 0, 0);
+            ValidatePixel(image, width - 100, 100, 0, 255, 0);
+            ValidatePixel(image, 100, height - 100, 0, 0, 255);
+            ValidatePixel(image, width - 100, height - 100, 255, 255, 0);
+        }
+
+        var originOuterSize = Math.Min(64, markerSize);
+        var originInnerSize = Math.Min(32, originOuterSize);
+
+        ValidatePixel(image, originInnerSize - 1, originInnerSize - 1,
+            255, 255, 255);
+
+        ValidatePixel(image, originOuterSize - 1, originOuterSize - 1,
+            0, 0, 0);
+    }
+
+    private static void ValidatePixel(
         Image image, int x, int y,
         double expectedR, double expectedG, double expectedB)
     {
         var pixel = image.Getpoint(x, y);
 
-        if (pixel.Length != 3)
-            return false;
-
-        return Math.Abs(pixel[0] - expectedR) < 1
-            && Math.Abs(pixel[1] - expectedG) < 1
-            && Math.Abs(pixel[2] - expectedB) < 1;
+        if (pixel.Length != 3
+            || Math.Abs(pixel[0] - expectedR) >= 1
+            || Math.Abs(pixel[1] - expectedG) >= 1
+            || Math.Abs(pixel[2] - expectedB) >= 1)
+        {
+            throw new InvalidDataException(
+                $"Pixel at ({x},{y}): expected RGB({expectedR},{expectedG},{expectedB}), " +
+                $"got RGB({pixel[0]},{pixel[1]},{pixel[2]}).");
+        }
     }
 }

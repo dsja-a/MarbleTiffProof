@@ -26,8 +26,8 @@ public sealed class GenerateTestImageCommandTests
 
         Assert.Equal(ExitCodes.Success, result.ExitCode);
         Assert.True(File.Exists(outputPath));
-        Assert.Contains("Generated:", result.Output);
-        Assert.Contains("Validation: Passed", result.Output);
+        Assert.Contains("Coordinate test image generated", result.Output);
+        Assert.Contains("Regular TIFF header: True", result.Output);
         Assert.Equal(string.Empty, result.Error);
     }
 
@@ -47,6 +47,7 @@ public sealed class GenerateTestImageCommandTests
 
         Assert.Equal(ExitCodes.Success, result.ExitCode);
         Assert.True(File.Exists(outputPath));
+        Assert.Contains("Tile size: 256", result.Output);
     }
 
     [Fact]
@@ -211,6 +212,147 @@ public sealed class GenerateTestImageCommandTests
     }
 
     [Fact]
+    public void Run_WidthBelowMinimum_ShouldFail()
+    {
+        using var directory = new TemporaryDirectory();
+
+        var outputPath = Path.Combine(directory.Path, "test.tif");
+
+        var result = RunCommand([
+            "--width", "255",
+            "--height", "1600",
+            "--output", outputPath
+        ]);
+
+        Assert.Equal(ExitCodes.InvalidArguments, result.ExitCode);
+        Assert.Contains("Width", result.Error);
+    }
+
+    [Fact]
+    public void Run_WidthAboveMaximum_ShouldFail()
+    {
+        using var directory = new TemporaryDirectory();
+
+        var outputPath = Path.Combine(directory.Path, "test.tif");
+
+        var result = RunCommand([
+            "--width", "100001",
+            "--height", "1600",
+            "--output", outputPath
+        ]);
+
+        Assert.Equal(ExitCodes.InvalidArguments, result.ExitCode);
+        Assert.Contains("Width", result.Error);
+    }
+
+    [Fact]
+    public void Run_HeightBelowMinimum_ShouldFail()
+    {
+        using var directory = new TemporaryDirectory();
+
+        var outputPath = Path.Combine(directory.Path, "test.tif");
+
+        var result = RunCommand([
+            "--width", "2560",
+            "--height", "255",
+            "--output", outputPath
+        ]);
+
+        Assert.Equal(ExitCodes.InvalidArguments, result.ExitCode);
+        Assert.Contains("Height", result.Error);
+    }
+
+    [Fact]
+    public void Run_TotalPixelCountExceedsLimit_ShouldFail()
+    {
+        using var directory = new TemporaryDirectory();
+
+        var outputPath = Path.Combine(directory.Path, "test.tif");
+
+        var result = RunCommand([
+            "--width", "50000",
+            "--height", "50000",
+            "--output", outputPath
+        ]);
+
+        Assert.Equal(ExitCodes.InvalidArguments, result.ExitCode);
+        Assert.Contains("1000000000", result.Error);
+    }
+
+    [Fact]
+    public void Run_InvalidExtension_ShouldFail()
+    {
+        using var directory = new TemporaryDirectory();
+
+        var outputPath = Path.Combine(directory.Path, "test.png");
+
+        var result = RunCommand([
+            "--width", "2560",
+            "--height", "1600",
+            "--output", outputPath
+        ]);
+
+        Assert.Equal(ExitCodes.InvalidArguments, result.ExitCode);
+        Assert.Contains(".tif", result.Error);
+    }
+
+    [Fact]
+    public void Run_TileSizeExceedsWidth_ShouldFail()
+    {
+        using var directory = new TemporaryDirectory();
+
+        var outputPath = Path.Combine(directory.Path, "test.tif");
+
+        var result = RunCommand([
+            "--width", "256",
+            "--height", "256",
+            "--output", outputPath,
+            "--tile-size", "512"
+        ]);
+
+        Assert.Equal(ExitCodes.InvalidArguments, result.ExitCode);
+        Assert.Contains("Tile size", result.Error);
+    }
+
+    [Fact]
+    public void Run_TileSizeExceedsHeight_ShouldFail()
+    {
+        using var directory = new TemporaryDirectory();
+
+        var outputPath = Path.Combine(directory.Path, "test.tif");
+
+        var result = RunCommand([
+            "--width", "1024",
+            "--height", "256",
+            "--output", outputPath,
+            "--tile-size", "512"
+        ]);
+
+        Assert.Equal(ExitCodes.InvalidArguments, result.ExitCode);
+        Assert.Contains("Tile size", result.Error);
+    }
+
+    [Fact]
+    public void Run_WhenPartExistsWithoutOverwrite_ShouldFail()
+    {
+        using var directory = new TemporaryDirectory();
+
+        var outputPath = Path.Combine(directory.Path, "test.tif");
+
+        File.WriteAllText(outputPath + ".part", "existing-part");
+
+        var result = RunCommand([
+            "--width", "2560",
+            "--height", "1600",
+            "--output", outputPath
+        ]);
+
+        Assert.Equal(ExitCodes.OutputWriteFailed, result.ExitCode);
+        Assert.Contains("already exists", result.Error);
+        Assert.False(File.Exists(outputPath));
+    }
+
+    [Fact]
     public void CliApplication_RunGenerateTestImage_ShouldExecuteCommand()
     {
         using var directory = new TemporaryDirectory();
@@ -227,7 +369,7 @@ public sealed class GenerateTestImageCommandTests
         Assert.Equal(ExitCodes.Success, result.ExitCode);
         Assert.DoesNotContain("not implemented", result.Output);
         Assert.DoesNotContain("not implemented", result.Error);
-        Assert.Contains("Generated:", result.Output);
+        Assert.Contains("Coordinate test image generated", result.Output);
     }
 
     [Fact]
