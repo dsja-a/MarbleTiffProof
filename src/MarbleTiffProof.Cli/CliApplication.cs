@@ -1,3 +1,4 @@
+using MarbleTiffProof.Cli.Commands;
 using MarbleTiffProof.Core;
 using MarbleTiffProof.Core.Common;
 
@@ -64,6 +65,17 @@ public static class CliApplication
             return ExitCodes.Success;
         }
 
+        if (string.Equals(
+                command.Name,
+                "environment",
+                StringComparison.Ordinal))
+        {
+            return EnvironmentCommand.Run(
+                args.Skip(1).ToArray(),
+                output,
+                error);
+        }
+
         error.WriteLine(
             $"Command '{command.Name}' is registered but not implemented.");
 
@@ -116,6 +128,30 @@ public static class CliApplication
     {
         output.WriteLine($"Command: {command.Name}");
         output.WriteLine($"Description: {command.Description}");
-        output.WriteLine("Status: Registered but not implemented.");
+
+        if (string.Equals(
+                command.Name,
+                "environment",
+                StringComparison.Ordinal))
+        {
+            output.WriteLine("Status: Implemented.");
+            output.WriteLine("Usage:");
+            output.WriteLine(
+                $"  {ProjectIdentity.Name}.Cli environment");
+            output.WriteLine(
+                $"  {ProjectIdentity.Name}.Cli environment --report <path.json>");
+            output.WriteLine(
+                $"  {ProjectIdentity.Name}.Cli environment --report <path.json> --overwrite");
+            output.WriteLine("Options:");
+            output.WriteLine(
+                "  --report <path.json>  Write a JSON environment report.");
+            output.WriteLine(
+                "  --overwrite           Replace an existing report file.");
+
+            return;
+        }
+
+        output.WriteLine(
+            "Status: Registered but not implemented.");
     }
 }

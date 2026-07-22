@@ -44,7 +44,6 @@ public sealed class CliApplicationTests
     }
 
     [Theory]
-    [InlineData("environment")]
     [InlineData("generate-test-image")]
     [InlineData("inspect")]
     [InlineData("crop")]
